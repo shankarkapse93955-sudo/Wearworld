@@ -2,432 +2,903 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Memory Game</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mini Arcade 3D</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <style>
-        body {
-            min-height: 100vh;
-            color: #fff;
-            font-family: "Segoe UI", system-ui, sans-serif;
-            background: linear-gradient(-45deg, #1a1a40, #3b1c6e, #0f4c81, #2b0b3a);
-            background-size: 400% 400%;
-            animation: bgShift 15s ease infinite;
-            overflow-x: hidden;
-        }
-        @keyframes bgShift {
-            0%   { background-position: 0% 50%; }
-            50%  { background-position: 100% 50%; }
-            100% { background-position: 0% 50%; }
+        :root { --neon-pink: #ff3cac; --neon-cyan: #00e5ff; --neon-lime: #b6ff3c; }
+
+        html, body { height: 100%; margin: 0; overflow: hidden; background: #05010f; color: #fff;
+                     font-family: "Segoe UI", system-ui, sans-serif; }
+
+        #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+        /* CRT scanlines + vignette */
+        #vignette {
+            position: fixed; inset: 0; pointer-events: none; z-index: 2;
+            background:
+                radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .65) 100%),
+                repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0, rgba(255,255,255,.025) 1px, transparent 1px, transparent 3px);
         }
 
-        /* Floating background bubbles */
-        .bubble {
-            position: fixed;
-            bottom: -80px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.08);
-            animation: floatUp linear infinite;
-            pointer-events: none;
-            z-index: 0;
+        /* ---------- Menu ---------- */
+        #menu {
+            position: fixed; inset: 0; z-index: 5; overflow-y: auto;
+            min-height: 100%; transition: opacity .6s, transform .6s, visibility .6s;
         }
-        @keyframes floatUp {
-            to { transform: translateY(-120vh) scale(1.3); opacity: 0; }
-        }
+        .playing #menu { opacity: 0; visibility: hidden; transform: translateY(40px) scale(.97); }
 
-        .container { position: relative; z-index: 1; }
+        .logo {
+            font-weight: 900; letter-spacing: 6px; font-size: clamp(2.2rem, 8vw, 5rem);
+            background: linear-gradient(90deg, var(--neon-pink), var(--neon-cyan), var(--neon-lime), var(--neon-pink));
+            background-size: 300% 100%;
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+            animation: logoFlow 6s linear infinite, flicker 5s infinite;
+            filter: drop-shadow(0 0 18px rgba(255, 60, 172, .55));
+        }
+        @keyframes logoFlow { to { background-position: 300% 0; } }
+        @keyframes flicker {
+            0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; }
+            20%, 63% { opacity: .55; }
+        }
+        .tagline { letter-spacing: 3px; text-transform: uppercase; font-size: .8rem; opacity: .75;
+                   animation: blink 2s ease-in-out infinite; }
+        @keyframes blink { 50% { opacity: .35; } }
 
-        .title {
-            font-weight: 800;
-            letter-spacing: 2px;
-            background: linear-gradient(90deg, #ffd86f, #fc6262, #a18cd1);
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            animation: titlePulse 3s ease-in-out infinite;
-        }
-        @keyframes titlePulse {
-            50% { transform: scale(1.04); filter: drop-shadow(0 0 12px rgba(255, 216, 111, .6)); }
-        }
+        .menu-header { animation: dropIn .9s cubic-bezier(.2, .9, .3, 1.2) both; }
+        @keyframes dropIn { from { opacity: 0; transform: translateY(-50px) scale(.9); } }
 
-        .stat-box {
-            background: rgba(255, 255, 255, 0.12);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 14px;
-            padding: .6rem 1.2rem;
-            min-width: 110px;
-            text-align: center;
-        }
-        .stat-box .value { font-size: 1.6rem; font-weight: 700; }
-        .stat-box .label { font-size: .75rem; text-transform: uppercase; opacity: .7; }
+        /* ---------- 3D tilt cards ---------- */
+        .card-wrap { perspective: 900px; animation: riseIn .8s cubic-bezier(.2, .9, .3, 1.2) both; }
+        .card-wrap:nth-child(1) { animation-delay: .15s; }
+        .card-wrap:nth-child(2) { animation-delay: .3s; }
+        .card-wrap:nth-child(3) { animation-delay: .45s; }
+        @keyframes riseIn { from { opacity: 0; transform: translateY(80px) rotateX(35deg); } }
 
-        /* ---------- 3D board ---------- */
-        .scene {
-            perspective: 1200px;
-            max-width: 720px;
-            margin: 0 auto;
+        .arcade-card {
+            --accent: #fff;
+            background: rgba(20, 8, 40, .55); backdrop-filter: blur(10px);
+            border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+            border-radius: 18px; padding: 1.2rem; text-align: center; cursor: pointer;
+            transform-style: preserve-3d; transition: transform .15s ease-out, box-shadow .3s;
+            box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 30%, transparent);
         }
-        .board {
-            display: grid;
-            grid-template-columns: repeat(var(--cols, 4), 1fr);
-            gap: 14px;
-            transform-style: preserve-3d;
-            transition: transform .15s ease-out;
+        .arcade-card:hover { box-shadow: 0 0 36px var(--accent), inset 0 0 22px color-mix(in srgb, var(--accent) 25%, transparent); }
+        .arcade-card .icon { font-size: 2.6rem; transform: translateZ(40px); display: inline-block;
+                             animation: bob 2.6s ease-in-out infinite; }
+        @keyframes bob { 50% { transform: translateZ(40px) translateY(-8px); } }
+        .arcade-card h3 { font-weight: 800; color: var(--accent); transform: translateZ(30px);
+                          text-shadow: 0 0 12px var(--accent); }
+        .arcade-card p { font-size: .88rem; opacity: .85; min-height: 2.6em; transform: translateZ(15px); }
+        .controls-hint { font-size: .72rem; letter-spacing: 1px; opacity: .6; margin-bottom: .5rem; }
+        .best { font-size: .85rem; margin-bottom: .7rem; }
+        .btn-play {
+            background: var(--accent); color: #000; font-weight: 800; letter-spacing: 3px; border: 0;
+            transform: translateZ(25px); animation: pulseBtn 1.8s ease-in-out infinite;
         }
+        .btn-play:hover { color: #000; filter: brightness(1.2); }
+        @keyframes pulseBtn { 50% { box-shadow: 0 0 22px var(--accent); } }
 
-        .card-3d {
-            aspect-ratio: 1 / 1;
-            perspective: 800px;
-            cursor: pointer;
-            animation: dealIn .6s cubic-bezier(.2, .9, .3, 1.3) backwards;
+        /* ---------- HUD ---------- */
+        #hud {
+            position: fixed; inset: 0; z-index: 6; pointer-events: none;
+            visibility: hidden; opacity: 0; transition: opacity .5s, visibility .5s;
         }
-        @keyframes dealIn {
-            from { opacity: 0; transform: translateY(-60px) rotateX(70deg) scale(.5); }
-        }
+        .playing #hud { visibility: visible; opacity: 1; }
+        #hud button { pointer-events: auto; }
+        .hud-title { font-weight: 800; letter-spacing: 4px; text-transform: uppercase; color: var(--neon-cyan);
+                     text-shadow: 0 0 10px var(--neon-cyan); }
+        .hud-score { font-size: 2rem; font-weight: 900; line-height: 1; text-shadow: 0 0 14px var(--neon-pink); }
+        .score-pop { animation: scorePop .25s ease; }
+        @keyframes scorePop { 50% { transform: scale(1.35); color: var(--neon-lime); } }
+        #hudLives { font-size: 1.1rem; letter-spacing: 2px; }
 
-        .card-inner {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            transform-style: preserve-3d;
-            transition: transform .6s cubic-bezier(.4, .2, .2, 1.2), box-shadow .3s;
-            border-radius: 16px;
-            box-shadow: 0 8px 18px rgba(0, 0, 0, .35);
+        #countdown {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            font-size: clamp(4rem, 18vw, 10rem); font-weight: 900; color: #fff;
+            text-shadow: 0 0 30px var(--neon-pink), 0 0 60px var(--neon-cyan);
         }
-        .card-3d:hover .card-inner:not(.flipped) {
-            transform: translateY(-6px) rotateX(8deg) rotateY(-8deg);
-            box-shadow: 0 16px 28px rgba(0, 0, 0, .5);
-        }
-        .card-inner.flipped { transform: rotateY(180deg); }
+        #countdown.pop { animation: countPop .7s ease-out; }
+        @keyframes countPop { from { transform: translate(-50%, -50%) scale(2.5); opacity: 0; }
+                              to   { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 
-        .face {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 16px;
-            backface-visibility: hidden;
-            -webkit-backface-visibility: hidden;
-            font-size: clamp(1.8rem, 6vw, 3rem);
-            user-select: none;
-        }
-        .front {
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            border: 2px solid rgba(255, 255, 255, .35);
-            font-weight: 800;
-            color: rgba(255, 255, 255, .85);
-            overflow: hidden;
-        }
-        /* Shine sweep across the card back */
-        .front::after {
-            content: "";
-            position: absolute;
-            top: -50%;
-            left: -60%;
-            width: 40%;
-            height: 200%;
-            background: rgba(255, 255, 255, .25);
-            transform: rotate(25deg);
-            animation: shine 3.5s ease-in-out infinite;
-        }
-        @keyframes shine {
-            0%   { left: -60%; }
-            60%, 100% { left: 140%; }
-        }
-        .back {
-            background: linear-gradient(135deg, #fdfbfb, #ebedee);
-            transform: rotateY(180deg);
-            border: 2px solid #fff;
-        }
-
-        /* Matched / mismatch animations */
-        .card-inner.matched {
-            animation: matchPop .7s ease forwards;
-            box-shadow: 0 0 22px 6px rgba(46, 213, 115, .8);
-        }
-        .card-inner.matched .back {
-            background: linear-gradient(135deg, #d4fc79, #96e6a1);
-        }
-        @keyframes matchPop {
-            0%   { transform: rotateY(180deg) scale(1); }
-            50%  { transform: rotateY(180deg) scale(1.2) translateZ(40px); }
-            100% { transform: rotateY(180deg) scale(1); }
-        }
-        .card-inner.wrong {
-            animation: shake .5s ease;
-            box-shadow: 0 0 20px 5px rgba(255, 71, 87, .8);
-        }
-        @keyframes shake {
-            0%, 100% { transform: rotateY(180deg) translateX(0); }
-            20%, 60% { transform: rotateY(180deg) translateX(-10px); }
-            40%, 80% { transform: rotateY(180deg) translateX(10px); }
-        }
-
-        /* Confetti */
-        .confetti {
-            position: fixed;
-            top: -20px;
-            width: 10px;
-            height: 16px;
-            z-index: 2000;
-            animation: confettiFall linear forwards;
-            pointer-events: none;
-        }
-        @keyframes confettiFall {
-            to { transform: translateY(110vh) rotate(720deg); opacity: .8; }
-        }
-
+        /* ---------- Modal ---------- */
         .modal-content {
-            background: linear-gradient(135deg, #2b1055, #7597de);
-            color: #fff;
-            border-radius: 20px;
+            background: rgba(18, 6, 38, .92); backdrop-filter: blur(12px); color: #fff; border-radius: 20px;
+            border: 1px solid var(--neon-pink); box-shadow: 0 0 40px rgba(255, 60, 172, .5);
             animation: modalZoom .5s cubic-bezier(.2, .9, .3, 1.4);
         }
-        @keyframes modalZoom {
-            from { transform: scale(.3) rotateX(60deg); opacity: 0; }
-        }
-        .trophy { font-size: 4rem; animation: bounce 1s infinite; display: inline-block; }
-        @keyframes bounce { 50% { transform: translateY(-14px) rotate(8deg); } }
+        @keyframes modalZoom { from { transform: scale(.3) rotateX(60deg); opacity: 0; } }
+        .over-title { font-weight: 900; letter-spacing: 4px; color: var(--neon-pink); text-shadow: 0 0 16px var(--neon-pink); }
+        .final-score { font-size: 3.4rem; font-weight: 900; color: var(--neon-lime); text-shadow: 0 0 20px var(--neon-lime); }
+        .table { --bs-table-bg: transparent; --bs-table-color: #fff; }
+        .form-control { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.3); color: #fff; }
+        .form-control:focus { background: rgba(255,255,255,.15); color: #fff; box-shadow: 0 0 0 .2rem rgba(0,229,255,.3); }
+        .form-control::placeholder { color: rgba(255,255,255,.5); }
     </style>
 </head>
 <body>
 
-<div id="bubbles"></div>
+<canvas id="gl"></canvas>
+<div id="vignette"></div>
 
-<div class="container py-4">
-    <h1 class="title text-center display-4 mb-3">🧠 Memory Game</h1>
+<!-- ================= MENU ================= -->
+<main id="menu" class="container-fluid d-flex flex-column justify-content-between py-4">
+    <header class="text-center menu-header">
+        <h1 class="logo mb-1">MINI ARCADE</h1>
+        <p class="tagline mb-0">Insert coin &middot; pick a game &middot; beat the high score</p>
+    </header>
 
-    <!-- Controls -->
-    <div class="d-flex flex-wrap justify-content-center align-items-center gap-3 mb-4">
-        <div class="stat-box">
-            <div class="value" id="moves">0</div>
-            <div class="label">Moves</div>
+    <section class="row g-4 justify-content-center px-md-5 pb-3 mt-4">
+        {% for g in games %}
+        <div class="col-12 col-md-4 col-lg-3 card-wrap">
+            <div class="arcade-card" data-id="{{ g.id }}" data-index="{{ loop.index0 }}" style="--accent: {{ g.color }}">
+                <div class="icon">{{ g.icon }}</div>
+                <h3>{{ g.name }}</h3>
+                <p>{{ g.desc }}</p>
+                <div class="controls-hint">{{ g.controls }}</div>
+                <div class="best">🏆 <span class="best-val">&mdash;</span></div>
+                <button class="btn btn-play w-100">PLAY</button>
+            </div>
         </div>
-        <div class="stat-box">
-            <div class="value" id="timer">0:00</div>
-            <div class="label">Time</div>
-        </div>
-        <div class="stat-box">
-            <div class="value" id="pairs">0/0</div>
-            <div class="label">Pairs</div>
-        </div>
+        {% endfor %}
+    </section>
+</main>
 
-        <select id="difficulty" class="form-select w-auto">
-            <option value="6">Easy (12 cards)</option>
-            <option value="8" selected>Medium (16 cards)</option>
-            <option value="12">Hard (24 cards)</option>
-        </select>
-        <button id="restart" class="btn btn-warning fw-bold px-4">🔄 New Game</button>
+<!-- ================= HUD ================= -->
+<div id="hud">
+    <div class="d-flex justify-content-between align-items-start p-3">
+        <button id="btnMenu" class="btn btn-outline-light btn-sm">⬅ Menu</button>
+        <div class="hud-title" id="hudGame"></div>
+        <div class="text-end">
+            <div class="hud-score" id="hudScore">0</div>
+            <div id="hudLives"></div>
+        </div>
     </div>
-
-    <!-- Board -->
-    <div class="scene" id="scene">
-        <div class="board" id="board"></div>
-    </div>
+    <div id="countdown"></div>
 </div>
 
-<!-- Win modal -->
-<div class="modal fade" id="winModal" tabindex="-1" data-bs-backdrop="static">
+<!-- ================= GAME OVER MODAL ================= -->
+<div class="modal fade" id="overModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content text-center p-4">
-            <div class="trophy">🏆</div>
-            <h2 class="fw-bold mt-2">You Won!</h2>
-            <p class="fs-5 mb-1">Moves: <strong id="finalMoves"></strong></p>
-            <p class="fs-5">Time: <strong id="finalTime"></strong></p>
-            <button class="btn btn-light btn-lg fw-bold" id="playAgain">Play Again</button>
+        <div class="modal-content p-4 text-center">
+            <h2 class="over-title">GAME OVER</h2>
+            <div class="final-score" id="finalScore">0</div>
+
+            <div id="saveRow" class="input-group my-3">
+                <input id="playerName" class="form-control" maxlength="12" placeholder="Your name">
+                <button id="btnSave" class="btn btn-info fw-bold">Save score</button>
+            </div>
+
+            <table class="table table-sm text-start mb-3">
+                <thead><tr><th>#</th><th>Name</th><th class="text-end">Score</th></tr></thead>
+                <tbody id="boardBody"></tbody>
+            </table>
+
+            <div class="d-flex gap-2 justify-content-center">
+                <button id="btnAgain" class="btn btn-warning fw-bold px-4">▶ Play again</button>
+                <button id="btnBackMenu" class="btn btn-outline-light px-4">Menu</button>
+            </div>
         </div>
     </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-    const board = document.getElementById("board");
-    const scene = document.getElementById("scene");
-    const movesEl = document.getElementById("moves");
-    const timerEl = document.getElementById("timer");
-    const pairsEl = document.getElementById("pairs");
-    const difficultyEl = document.getElementById("difficulty");
-    const winModal = new bootstrap.Modal(document.getElementById("winModal"));
 
-    let firstCard = null;
-    let secondCard = null;
-    let lock = false;
-    let moves = 0;
-    let matched = 0;
-    let totalPairs = 0;
-    let seconds = 0;
-    let timerId = null;
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+}
+</script>
 
-    /* ---------- Background bubbles ---------- */
-    (function makeBubbles() {
-        const wrap = document.getElementById("bubbles");
-        for (let i = 0; i < 18; i++) {
-            const b = document.createElement("span");
-            b.className = "bubble";
-            const size = 20 + Math.random() * 80;
-            b.style.width = b.style.height = size + "px";
-            b.style.left = Math.random() * 100 + "vw";
-            b.style.animationDuration = 10 + Math.random() * 20 + "s";
-            b.style.animationDelay = -Math.random() * 20 + "s";
-            wrap.appendChild(b);
+<script type="module">
+import * as THREE from "three";
+
+const GAMES = {{ games|tojson }};
+const $ = (s, r = document) => r.querySelector(s);
+const rand = (a, b) => a + Math.random() * (b - a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = THREE.MathUtils.clamp;
+
+/* =====================================================
+   RENDERER / SCENE / CAMERA
+   ===================================================== */
+const canvas = $("#gl");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05010f);
+scene.fog = new THREE.FogExp2(0x05010f, 0.017);
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 300);
+camera.position.set(0, 1.5, 10);
+
+scene.add(new THREE.AmbientLight(0x8877cc, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.position.set(4, 10, 8);
+scene.add(sun);
+const pinkLight = new THREE.PointLight(0xff3cac, 250, 70);
+pinkLight.position.set(6, 8, 6);
+scene.add(pinkLight);
+const cyanLight = new THREE.PointLight(0x00e5ff, 250, 70);
+cyanLight.position.set(-6, 6, -4);
+scene.add(cyanLight);
+
+/* ---------- Star field ---------- */
+const STAR_N = 1600;
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(STAR_N * 3);
+for (let i = 0; i < STAR_N; i++) {
+    starPos[i * 3] = rand(-70, 70);
+    starPos[i * 3 + 1] = rand(-30, 60);
+    starPos[i * 3 + 2] = rand(-175, 25);
+}
+starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, sizeAttenuation: true })));
+
+/* ---------- Synthwave grid floor ---------- */
+const grid = new THREE.GridHelper(200, 100, 0xff3cac, 0x3a1c71);
+grid.position.y = -3;
+scene.add(grid);
+
+/* ---------- Menu showcase shapes ---------- */
+const menuGroup = new THREE.Group();
+scene.add(menuGroup);
+const menuGeos = [
+    new THREE.IcosahedronGeometry(1.3),
+    new THREE.TorusKnotGeometry(0.85, 0.3, 120, 16),
+    new THREE.OctahedronGeometry(1.4),
+];
+GAMES.forEach((g, i) => {
+    const color = new THREE.Color(g.color);
+    const geo = menuGeos[i % menuGeos.length];
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        color, emissive: color, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.25,
+    }));
+    const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.35 }));
+    wire.scale.setScalar(1.25);
+    mesh.add(wire);
+    mesh.position.set((i - (GAMES.length - 1) / 2) * 4.4, 1.2, 0);
+    mesh.userData.s = 1;
+    menuGroup.add(mesh);
+});
+
+/* =====================================================
+   STATE / INPUT
+   ===================================================== */
+const input = { keys: {}, px: 0, py: 0, pointerMode: false };
+let mode = "menu";          // "menu" | "play"
+let running = false;
+let game = null;
+let currentId = null;
+let sessionId = 0;
+let hoverIdx = -1;
+let warp = 1, warpTarget = 1, gridZ = 0, shake = 0;
+
+const camBasePos = new THREE.Vector3(0, 1.5, 10);
+const camBaseLook = new THREE.Vector3(0, 1, 0);
+const camPosT = new THREE.Vector3();
+const camLookC = new THREE.Vector3(0, 1, 0);
+const tmp = new THREE.Vector3();
+
+function setCamera(pos, look) {
+    camBasePos.set(...pos);
+    camBaseLook.set(...look);
+}
+
+addEventListener("keydown", (e) => {
+    input.keys[e.code] = true;
+    if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+    if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(e.code)) input.pointerMode = false;
+    if (e.code === "Escape" && mode === "play") toMenu();
+    if (running && game && game.onKey) game.onKey(e.code);
+});
+addEventListener("keyup", (e) => { input.keys[e.code] = false; });
+addEventListener("pointermove", (e) => {
+    input.px = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
+    input.py = clamp((e.clientY / innerHeight) * 2 - 1, -1, 1);
+    input.pointerMode = true;
+});
+
+/* swipe support (snake on phones) */
+let swipeStart = null;
+canvas.addEventListener("pointerdown", (e) => { swipeStart = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerup", (e) => {
+    if (!swipeStart || !running || !game || !game.onSwipe) return;
+    const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 30) game.onSwipe(dx, dy);
+    swipeStart = null;
+});
+
+addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+});
+
+/* =====================================================
+   HUD / HELPERS
+   ===================================================== */
+function hud(name, score, lives) {
+    $("#hudGame").textContent = name;
+    $("#hudScore").textContent = score;
+    setLives(lives);
+}
+function setScore(s) {
+    const el = $("#hudScore");
+    el.textContent = s;
+    el.classList.remove("score-pop");
+    void el.offsetWidth;
+    el.classList.add("score-pop");
+}
+function setLives(n) {
+    $("#hudLives").textContent = n == null ? "" : "❤️".repeat(Math.max(n, 0)) + "🖤".repeat(Math.max(3 - n, 0));
+}
+
+const fxGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+function burst(group, fx, pos, color, n = 22) {
+    for (let i = 0; i < n; i++) {
+        const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
+        m.position.copy(pos);
+        m.userData.v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(rand(3, 8));
+        m.userData.life = 1;
+        group.add(m);
+        fx.push(m);
+    }
+}
+function stepFx(group, fx, dt) {
+    for (let i = fx.length - 1; i >= 0; i--) {
+        const m = fx[i];
+        m.userData.life -= dt * 1.6;
+        m.position.addScaledVector(m.userData.v, dt);
+        m.userData.v.y -= 9 * dt;
+        m.rotation.x += dt * 8;
+        m.rotation.y += dt * 6;
+        m.material.opacity = Math.max(m.userData.life, 0);
+        m.scale.setScalar(Math.max(m.userData.life, 0.01));
+        if (m.userData.life <= 0) {
+            group.remove(m);
+            m.material.dispose();
+            fx.splice(i, 1);
         }
-    })();
-
-    /* ---------- Timer ---------- */
-    function formatTime(s) {
-        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }
-    function startTimer() {
-        if (timerId) return;
-        timerId = setInterval(() => {
-            seconds++;
-            timerEl.textContent = formatTime(seconds);
-        }, 1000);
+}
+function stdMat(color, extra = {}) {
+    return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, metalness: 0.5, roughness: 0.3, ...extra });
+}
+function disposeMesh(group, m) {
+    group.remove(m);
+    if (m.geometry) m.geometry.dispose();
+    if (m.material) m.material.dispose();
+}
+function playerMove(x, dt, limit, speed = 13) {
+    let dir = 0;
+    if (input.keys.ArrowLeft || input.keys.KeyA) dir -= 1;
+    if (input.keys.ArrowRight || input.keys.KeyD) dir += 1;
+    if (dir) x += dir * speed * dt;
+    else if (input.pointerMode) x += (input.px * limit - x) * Math.min(1, dt * 10);
+    return { x: clamp(x, -limit, limit), dir };
+}
+function finishLater(score, ms = 800) {
+    const tok = sessionId;
+    setTimeout(() => { if (tok === sessionId) gameOver(score); }, ms);
+}
+
+/* =====================================================
+   GAME 1 — STAR DODGER
+   ===================================================== */
+function createDodger() {
+    const group = new THREE.Group();
+    scene.add(group);
+    const fx = [], rocks = [];
+
+    const pivot = new THREE.Group();
+    group.add(pivot);
+    const hull = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.9, 4), stdMat(0x00e5ff));
+    hull.rotation.x = -Math.PI / 2;
+    pivot.add(hull);
+    const wings = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.7), stdMat(0xff3cac));
+    wings.position.z = 0.5;
+    pivot.add(wings);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1, 12), new THREE.MeshBasicMaterial({ color: 0xffaa33 }));
+    flame.rotation.x = Math.PI / 2;
+    flame.position.z = 1.4;
+    pivot.add(flame);
+
+    let x = 0, spawn = 0, t = 0, score = 0, lives = 3, inv = 0, over = false;
+    setCamera([0, 3.2, 8], [0, 0, -10]);
+    warpTarget = 6;
+    hud("Star Dodger", 0, 3);
+
+    return {
+        group,
+        update(dt) {
+            stepFx(group, fx, dt);
+            if (over) return;
+            t += dt;
+            inv = Math.max(0, inv - dt);
+
+            const mv = playerMove(x, dt, 6.5);
+            x = mv.x;
+            pivot.position.x = x;
+            const bankT = mv.dir ? -mv.dir * 0.5 : input.pointerMode ? -(input.px * 6.5 - x) * 0.15 : 0;
+            pivot.rotation.z += (bankT - pivot.rotation.z) * Math.min(1, dt * 8);
+            flame.scale.set(1, rand(0.7, 1.5), 1);
+            pivot.visible = inv <= 0 || Math.floor(t * 14) % 2 === 0;
+
+            spawn -= dt;
+            if (spawn <= 0) {
+                spawn = Math.max(0.22, 0.85 - t * 0.012);
+                const r = rand(0.6, 1.3);
+                const m = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(r),
+                    new THREE.MeshStandardMaterial({ color: 0xff5577, emissive: 0x551122, flatShading: true, roughness: 0.6 })
+                );
+                const aimed = Math.random() < 0.35;
+                m.position.set(aimed ? clamp(x + rand(-2, 2), -7, 7) : rand(-7, 7), 0, -70);
+                m.userData.r = r;
+                m.userData.spin = new THREE.Vector3(rand(-2, 2), rand(-2, 2), 0);
+                group.add(m);
+                rocks.push(m);
+            }
+
+            const speed = 18 + t * 0.5;
+            for (let i = rocks.length - 1; i >= 0; i--) {
+                const m = rocks[i];
+                m.position.z += speed * dt;
+                m.rotation.x += m.userData.spin.x * dt;
+                m.rotation.y += m.userData.spin.y * dt;
+
+                if (inv <= 0 && Math.abs(m.position.z) < m.userData.r + 0.9 &&
+                    Math.abs(m.position.x - x) < m.userData.r + 0.7) {
+                    burst(group, fx, m.position, 0xff5577);
+                    disposeMesh(group, m);
+                    rocks.splice(i, 1);
+                    lives--;
+                    setLives(lives);
+                    shake = 0.6;
+                    inv = 1.5;
+                    if (lives <= 0) {
+                        over = true;
+                        pivot.visible = false;
+                        burst(group, fx, pivot.position, 0x00e5ff, 50);
+                        finishLater(score, 900);
+                    }
+                    continue;
+                }
+                if (m.position.z > 6) {
+                    disposeMesh(group, m);
+                    rocks.splice(i, 1);
+                    score += 10;
+                    setScore(score);
+                }
+            }
+        },
+    };
+}
+
+/* =====================================================
+   GAME 2 — ORB CATCHER
+   ===================================================== */
+function createCatcher() {
+    const group = new THREE.Group();
+    scene.add(group);
+    const fx = [], items = [];
+
+    const paddle = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.4, 0.35, 32), stdMat(0xb6ff3c));
+    group.add(paddle);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.06, 12, 48), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.18;
+    paddle.add(ring);
+
+    const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(10, 48),
+        new THREE.MeshBasicMaterial({ color: 0x2a0a4a, transparent: true, opacity: 0.6 })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = -0.6;
+    group.add(disc);
+
+    const orbColors = [0x00e5ff, 0xffd86f, 0xff3cac];
+    let x = 0, spawn = 0, t = 0, score = 0, lives = 3, over = false;
+    setCamera([0, 5, 13], [0, 4.5, 0]);
+    warpTarget = 1.5;
+    hud("Orb Catcher", 0, 3);
+
+    function loseLife(pos, color) {
+        lives--;
+        setLives(lives);
+        shake = 0.5;
+        burst(group, fx, pos, color, 18);
+        if (lives <= 0) {
+            over = true;
+            burst(group, fx, paddle.position, 0xb6ff3c, 50);
+            paddle.visible = false;
+            finishLater(score, 900);
+        }
     }
-    function stopTimer() {
-        clearInterval(timerId);
-        timerId = null;
+
+    return {
+        group,
+        update(dt) {
+            stepFx(group, fx, dt);
+            if (over) return;
+            t += dt;
+
+            x = playerMove(x, dt, 7, 15).x;
+            paddle.position.x = x;
+            ring.rotation.z += dt * 3;
+
+            spawn -= dt;
+            if (spawn <= 0) {
+                spawn = Math.max(0.35, 1 - t * 0.01);
+                const bomb = Math.random() < Math.min(0.35, 0.15 + t * 0.004);
+                const m = bomb
+                    ? new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), stdMat(0xff2244, { flatShading: true }))
+                    : new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16), stdMat(orbColors[Math.floor(Math.random() * 3)]));
+                m.position.set(rand(-7, 7), 11, 0);
+                m.userData = { bomb, fall: 6 + t * 0.12 + rand(0, 2), r: bomb ? 0.6 : 0.45 };
+                group.add(m);
+                items.push(m);
+            }
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                const m = items[i];
+                m.position.y -= m.userData.fall * dt;
+                m.rotation.x += dt * 3;
+                m.rotation.y += dt * 2;
+                if (!m.userData.bomb) m.scale.setScalar(1 + Math.sin(t * 8 + i) * 0.08);
+
+                const caught = m.position.y - m.userData.r < 0.5 && m.position.y > -0.4 &&
+                               Math.abs(m.position.x - x) < 1.8;
+                if (caught) {
+                    if (m.userData.bomb) {
+                        loseLife(m.position, 0xff2244);
+                    } else {
+                        score += 10;
+                        setScore(score);
+                        burst(group, fx, m.position, m.material.color.getHex(), 16);
+                    }
+                    disposeMesh(group, m);
+                    items.splice(i, 1);
+                    if (over) return;
+                } else if (m.position.y < -2.5) {
+                    const wasOrb = !m.userData.bomb;
+                    const p = m.position.clone();
+                    disposeMesh(group, m);
+                    items.splice(i, 1);
+                    if (wasOrb) { loseLife(p, 0xffffff); if (over) return; }
+                }
+            }
+        },
+    };
+}
+
+/* =====================================================
+   GAME 3 — NEON SNAKE
+   ===================================================== */
+function createSnake() {
+    const G = 15, off = (G - 1) / 2;
+    const group = new THREE.Group();
+    scene.add(group);
+    const fx = [];
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(G, G), new THREE.MeshStandardMaterial({ color: 0x120626, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.5;
+    group.add(floor);
+    const gridH = new THREE.GridHelper(G, G, 0xff3cac, 0x3a1c71);
+    gridH.position.y = -0.49;
+    group.add(gridH);
+    const frame = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(G, 1, G)),
+        new THREE.LineBasicMaterial({ color: 0x00e5ff })
+    );
+    group.add(frame);
+
+    const cubeGeo = new THREE.BoxGeometry(0.9, 0.9, 0.9);
+    const toWorld = (c) => new THREE.Vector3(c.x - off, 0, c.y - off);
+
+    let snake = [{ x: 7, y: 7 }, { x: 6, y: 7 }, { x: 5, y: 7 }];
+    const meshes = [];
+    let dir = { x: 1, y: 0 }, queue = [], acc = 0, score = 0, over = false, foodCell = { x: 0, y: 0 };
+
+    function addMesh(cell) {
+        const m = new THREE.Mesh(cubeGeo, stdMat(0x00ff88));
+        m.position.copy(toWorld(cell));
+        group.add(m);
+        return m;
     }
+    snake.forEach((c) => meshes.push(addMesh(c)));
 
-    /* ---------- Game setup ---------- */
-    async function newGame() {
-        stopTimer();
-        seconds = moves = matched = 0;
-        firstCard = secondCard = null;
-        lock = false;
-        movesEl.textContent = "0";
-        timerEl.textContent = "0:00";
+    const food = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), stdMat(0xffd86f, { emissiveIntensity: 0.9 }));
+    group.add(food);
+    function placeFood() {
+        do {
+            foodCell = { x: Math.floor(Math.random() * G), y: Math.floor(Math.random() * G) };
+        } while (snake.some((c) => c.x === foodCell.x && c.y === foodCell.y));
+        food.position.copy(toWorld(foodCell));
+    }
+    placeFood();
 
-        const pairs = difficultyEl.value;
-        const res = await fetch("/api/new-game?pairs=" + pairs);
-        const deck = await res.json();
-
-        totalPairs = deck.length / 2;
-        pairsEl.textContent = "0/" + totalPairs;
-        board.style.setProperty("--cols", totalPairs === 12 ? 6 : 4);
-        board.innerHTML = "";
-
-        deck.forEach((card, i) => {
-            const el = document.createElement("div");
-            el.className = "card-3d";
-            el.style.animationDelay = i * 0.05 + "s";
-            el.innerHTML = `
-                <div class="card-inner" data-symbol="${card.symbol}">
-                    <div class="face front">?</div>
-                    <div class="face back">${card.symbol}</div>
-                </div>`;
-            el.addEventListener("click", () => flip(el.querySelector(".card-inner")));
-            board.appendChild(el);
+    function recolor() {
+        meshes.forEach((m, i) => {
+            m.material.color.setHSL((0.45 + i * 0.025) % 1, 1, i ? 0.5 : 0.65);
+            m.material.emissive.copy(m.material.color).multiplyScalar(0.5);
         });
     }
+    recolor();
 
-    /* ---------- Game logic ---------- */
-    function flip(card) {
-        if (lock) return;
-        if (card.classList.contains("flipped") || card.classList.contains("matched")) return;
+    function die() {
+        over = true;
+        shake = 0.6;
+        burst(group, fx, meshes[0].position, 0xff2244, 40);
+        meshes.forEach((m) => { m.material.color.set(0xff2244); m.material.emissive.set(0x660011); });
+        finishLater(score, 900);
+    }
 
-        startTimer();
-        card.classList.add("flipped");
-
-        if (!firstCard) {
-            firstCard = card;
-            return;
+    function step() {
+        if (queue.length) dir = queue.shift();
+        const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+        const eat = head.x === foodCell.x && head.y === foodCell.y;
+        const body = eat ? snake : snake.slice(0, -1);
+        if (head.x < 0 || head.y < 0 || head.x >= G || head.y >= G ||
+            body.some((c) => c.x === head.x && c.y === head.y)) {
+            return die();
         }
-
-        secondCard = card;
-        moves++;
-        movesEl.textContent = moves;
-        lock = true;
-
-        if (firstCard.dataset.symbol === secondCard.dataset.symbol) {
-            handleMatch();
+        snake.unshift(head);
+        if (eat) {
+            meshes.unshift(addMesh(head));
+            score += 10;
+            setScore(score);
+            burst(group, fx, food.position, 0xffd86f, 18);
+            placeFood();
         } else {
-            handleMismatch();
+            snake.pop();
+            const m = meshes.pop();
+            m.position.copy(toWorld(head));
+            meshes.unshift(m);
         }
+        meshes[0].scale.setScalar(1.3);
+        recolor();
     }
 
-    function handleMatch() {
-        const a = firstCard, b = secondCard;
-        setTimeout(() => {
-            a.classList.add("matched");
-            b.classList.add("matched");
-        }, 400);
-
-        matched++;
-        pairsEl.textContent = matched + "/" + totalPairs;
-        resetTurn();
-
-        if (matched === totalPairs) {
-            stopTimer();
-            setTimeout(win, 900);
-        }
+    function turn(d) {
+        const last = queue.length ? queue[queue.length - 1] : dir;
+        if ((d.x === -last.x && d.y === -last.y) || (d.x === last.x && d.y === last.y)) return;
+        if (queue.length < 2) queue.push(d);
     }
+    const KEYS = {
+        ArrowUp: { x: 0, y: -1 }, KeyW: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 }, KeyS: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 }, KeyA: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 }, KeyD: { x: 1, y: 0 },
+    };
 
-    function handleMismatch() {
-        const a = firstCard, b = secondCard;
-        setTimeout(() => {
-            a.classList.add("wrong");
-            b.classList.add("wrong");
-        }, 500);
-        setTimeout(() => {
-            a.classList.remove("wrong", "flipped");
-            b.classList.remove("wrong", "flipped");
-            resetTurn();
-        }, 1200);
-    }
+    setCamera([0, 15, 11], [0, 0, 1]);
+    warpTarget = 0.6;
+    hud("Neon Snake", 0, null);
 
-    function resetTurn() {
-        firstCard = secondCard = null;
-        lock = false;
-    }
+    return {
+        group,
+        onKey(code) { if (KEYS[code]) turn(KEYS[code]); },
+        onSwipe(dx, dy) {
+            if (Math.abs(dx) > Math.abs(dy)) turn({ x: Math.sign(dx), y: 0 });
+            else turn({ x: 0, y: Math.sign(dy) });
+        },
+        update(dt, t) {
+            stepFx(group, fx, dt);
+            meshes.forEach((m) => m.scale.lerp(tmp.set(1, 1, 1), Math.min(1, dt * 12)));
+            food.position.y = Math.sin(t * 5) * 0.15;
+            food.rotation.y += dt * 2;
+            food.scale.setScalar(1 + Math.sin(t * 8) * 0.12);
+            if (over) return;
 
-    function win() {
-        document.getElementById("finalMoves").textContent = moves;
-        document.getElementById("finalTime").textContent = formatTime(seconds);
-        winModal.show();
-        launchConfetti();
-    }
+            acc += dt;
+            const interval = Math.max(0.07, 0.16 - snake.length * 0.0025);
+            while (acc >= interval && !over) { acc -= interval; step(); }
+        },
+    };
+}
 
-    /* ---------- Confetti ---------- */
-    function launchConfetti() {
-        const colors = ["#ffd86f", "#fc6262", "#a18cd1", "#2ed573", "#1e90ff", "#ff6b81"];
-        for (let i = 0; i < 120; i++) {
-            const c = document.createElement("div");
-            c.className = "confetti";
-            c.style.left = Math.random() * 100 + "vw";
-            c.style.background = colors[Math.floor(Math.random() * colors.length)];
-            c.style.animationDuration = 2 + Math.random() * 3 + "s";
-            c.style.animationDelay = Math.random() * 0.8 + "s";
-            c.style.transform = "rotate(" + Math.random() * 360 + "deg)";
-            document.body.appendChild(c);
-            setTimeout(() => c.remove(), 6500);
-        }
-    }
+const FACTORY = { dodger: createDodger, catcher: createCatcher, snake: createSnake };
 
-    /* ---------- 3D tilt of the whole board following the mouse ---------- */
-    scene.addEventListener("mousemove", (e) => {
-        const r = scene.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5;
-        const y = (e.clientY - r.top) / r.height - 0.5;
-        board.style.transform = `rotateX(${-y * 10}deg) rotateY(${x * 10}deg)`;
+/* =====================================================
+   FLOW: menu / start / game over
+   ===================================================== */
+const overModal = new bootstrap.Modal($("#overModal"));
+
+function disposeGame() {
+    if (!game) return;
+    game.group.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
     });
-    scene.addEventListener("mouseleave", () => {
-        board.style.transform = "rotateX(0) rotateY(0)";
+    scene.remove(game.group);
+    game = null;
+}
+
+async function countdown(tok) {
+    const el = $("#countdown");
+    for (const n of ["3", "2", "1", "GO!"]) {
+        if (tok !== sessionId) return false;
+        el.textContent = n;
+        el.classList.remove("pop");
+        void el.offsetWidth;
+        el.classList.add("pop");
+        await sleep(n === "GO!" ? 500 : 700);
+    }
+    el.textContent = "";
+    return tok === sessionId;
+}
+
+async function startGame(id) {
+    const tok = ++sessionId;
+    disposeGame();
+    overModal.hide();
+    currentId = id;
+    mode = "play";
+    running = false;
+    document.body.classList.add("playing");
+    game = FACTORY[id]();
+    if (await countdown(tok)) running = true;
+}
+
+function toMenu() {
+    sessionId++;
+    running = false;
+    mode = "menu";
+    disposeGame();
+    overModal.hide();
+    document.body.classList.remove("playing");
+    $("#countdown").textContent = "";
+    setCamera([0, 1.5, 10], [0, 1, 0]);
+    warpTarget = 1;
+    loadBests();
+}
+
+function gameOver(score) {
+    running = false;
+    $("#finalScore").textContent = score;
+    $("#saveRow").classList.remove("d-none");
+    $("#btnSave").disabled = false;
+    $("#playerName").value = localStorage.getItem("arcadeName") || "";
+    loadBoard(currentId);
+    overModal.show();
+}
+
+/* ---------- Leaderboard API ---------- */
+async function loadBoard(id) {
+    const body = $("#boardBody");
+    body.innerHTML = "";
+    try {
+        const rows = await (await fetch("/api/scores/" + id)).json();
+        rows.forEach((r, i) => {
+            const tr = document.createElement("tr");
+            [["" + (["🥇", "🥈", "🥉"][i] || i + 1), ""], [r.name, ""], ["" + r.score, "text-end"]].forEach(([txt, cls]) => {
+                const td = document.createElement("td");
+                td.textContent = txt;
+                if (cls) td.className = cls;
+                tr.appendChild(td);
+            });
+            body.appendChild(tr);
+        });
+    } catch (e) { /* offline: ignore */ }
+}
+
+async function loadBests() {
+    for (const g of GAMES) {
+        try {
+            const rows = await (await fetch("/api/scores/" + g.id)).json();
+            const el = $(`.arcade-card[data-id="${g.id}"] .best-val`);
+            if (el && rows.length) el.textContent = rows[0].score + " · " + rows[0].name;
+        } catch (e) { /* ignore */ }
+    }
+}
+
+$("#btnSave").addEventListener("click", async () => {
+    const name = $("#playerName").value.trim() || "PLAYER";
+    localStorage.setItem("arcadeName", name);
+    $("#btnSave").disabled = true;
+    await fetch("/api/scores/" + currentId, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, score: parseInt($("#finalScore").textContent, 10) }),
+    });
+    $("#saveRow").classList.add("d-none");
+    loadBoard(currentId);
+});
+$("#btnAgain").addEventListener("click", () => startGame(currentId));
+$("#btnBackMenu").addEventListener("click", toMenu);
+$("#btnMenu").addEventListener("click", toMenu);
+
+/* ---------- Menu cards: click, hover, 3D tilt ---------- */
+document.querySelectorAll(".arcade-card").forEach((card) => {
+    card.addEventListener("click", () => startGame(card.dataset.id));
+    card.addEventListener("mouseenter", () => { hoverIdx = +card.dataset.index; });
+    card.addEventListener("mouseleave", () => {
+        hoverIdx = -1;
+        card.style.transform = "";
+    });
+    card.addEventListener("mousemove", (e) => {
+        const r = card.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width - 0.5;
+        const py = (e.clientY - r.top) / r.height - 0.5;
+        card.style.transform = `rotateY(${px * 18}deg) rotateX(${-py * 18}deg) translateZ(10px)`;
+    });
+});
+
+/* =====================================================
+   MAIN LOOP
+   ===================================================== */
+const clock = new THREE.Clock();
+function loop() {
+    requestAnimationFrame(loop);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+
+    warp += (warpTarget - warp) * Math.min(1, dt * 2);
+
+    // star field streaming toward the camera
+    const p = starGeo.attributes.position.array;
+    for (let i = 0; i < STAR_N; i++) {
+        p[i * 3 + 2] += dt * (2 + warp * 4);
+        if (p[i * 3 + 2] > 25) p[i * 3 + 2] = -175;
+    }
+    starGeo.attributes.position.needsUpdate = true;
+
+    gridZ = (gridZ + dt * warp * 2) % 2;
+    grid.position.z = gridZ;
+
+    pinkLight.position.x = Math.sin(t * 0.7) * 8;
+    cyanLight.position.x = Math.cos(t * 0.5) * -8;
+
+    // menu shapes
+    const menuOn = mode === "menu";
+    const s = THREE.MathUtils.lerp(menuGroup.scale.x, menuOn ? 1 : 0.001, 1 - Math.exp(-5 * dt));
+    menuGroup.scale.setScalar(s);
+    menuGroup.visible = s > 0.02;
+    menuGroup.children.forEach((m, i) => {
+        m.rotation.x += dt * (0.4 + i * 0.15);
+        m.rotation.y += dt * 0.6;
+        m.position.y = 1.2 + Math.sin(t * 1.5 + i * 2) * 0.3;
+        m.userData.s += ((hoverIdx === i ? 1.35 : 1) - m.userData.s) * Math.min(1, dt * 8);
+        m.scale.setScalar(m.userData.s);
     });
 
-    /* ---------- Buttons ---------- */
-    document.getElementById("restart").addEventListener("click", newGame);
-    difficultyEl.addEventListener("change", newGame);
-    document.getElementById("playAgain").addEventListener("click", () => {
-        winModal.hide();
-        newGame();
-    });
+    // game
+    if (running && game) game.update(dt, t);
 
-    newGame();
+    // camera (fit to screen shape + smooth transitions + shake)
+    const k = Math.max(1, 1.4 / camera.aspect);
+    camPosT.copy(camBaseLook).add(tmp.copy(camBasePos).sub(camBaseLook).multiplyScalar(k));
+    if (menuOn) {
+        camPosT.x += input.px * 1.5;
+        camPosT.y -= input.py * 0.8;
+    }
+    const f = 1 - Math.exp(-3 * dt);
+    camera.position.lerp(camPosT, f);
+    camLookC.lerp(camBaseLook, f);
+    camera.lookAt(camLookC);
+    if (shake > 0) {
+        camera.position.x += rand(-1, 1) * shake * 0.4;
+        camera.position.y += rand(-1, 1) * shake * 0.4;
+        shake = Math.max(0, shake - dt * 2);
+    }
+
+    renderer.render(scene, camera);
+}
+
+setCamera([0, 1.5, 10], [0, 1, 0]);
+loadBests();
+loop();
 </script>
 </body>
 </html>
