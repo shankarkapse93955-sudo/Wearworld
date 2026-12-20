@@ -3,68 +3,177 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hospital Management</title>
+    <title>Employee Management</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
-<div class="container py-5" style="max-width: 800px;">
 
-    <h3 class="mb-4">Hospital Management</h3>
+<!-- Navigation -->
+<nav class="navbar navbar-expand navbar-dark bg-dark">
+    <div class="container" style="max-width: 900px;">
+        <span class="navbar-brand">Employee System</span>
+        <ul class="navbar-nav">
+            <li class="nav-item">
+                <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}"
+                   href="{{ url_for('index') }}">Employees</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}"
+                   href="{{ url_for('dashboard') }}">Dashboard</a>
+            </li>
+        </ul>
+    </div>
+</nav>
 
-    <!-- Add patient -->
+<div class="container py-4" style="max-width: 900px;">
+
+    <h3 class="mb-3">Employees</h3>
+
+    <!-- Flash messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+    {% endwith %}
+
+    <!-- Errors from a failed edit -->
+    {% if edit_errors %}
+    <div class="alert alert-danger">
+        <strong>Could not update employee:</strong>
+        <ul class="mb-0">
+            {% for msg in edit_errors.values() %}<li>{{ msg }}</li>{% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <!-- Add employee -->
     <form method="POST" action="{{ url_for('add') }}" class="row g-2 mb-4">
-        <div class="col-md-4">
-            <input type="text" name="name" class="form-control" placeholder="Patient name" required>
+        <div class="col-md-3">
+            <input type="text" name="name" value="{{ add_data.get('name', '') }}"
+                   class="form-control {% if add_errors.get('name') %}is-invalid{% endif %}"
+                   placeholder="Name" required minlength="2" maxlength="50"
+                   pattern="[A-Za-z][A-Za-z .'\-]{1,49}"
+                   title="2-50 characters: letters, spaces, . ' - only">
+            <div class="invalid-feedback">{{ add_errors.get('name', 'Enter a valid name (letters only, 2-50 characters).') }}</div>
+        </div>
+        <div class="col-md-3">
+            <input type="email" name="email" value="{{ add_data.get('email', '') }}"
+                   class="form-control {% if add_errors.get('email') %}is-invalid{% endif %}"
+                   placeholder="Email" required maxlength="100">
+            <div class="invalid-feedback">{{ add_errors.get('email', 'Enter a valid email address.') }}</div>
         </div>
         <div class="col-md-2">
-            <input type="number" name="age" class="form-control" placeholder="Age" min="0">
-        </div>
-        <div class="col-md-4">
-            <input type="text" name="department" class="form-control" placeholder="Department">
+            <select name="department"
+                    class="form-select {% if add_errors.get('department') %}is-invalid{% endif %}" required>
+                <option value="">Department</option>
+                {% for d in departments %}
+                <option value="{{ d }}" {% if add_data.get('department') == d %}selected{% endif %}>{{ d }}</option>
+                {% endfor %}
+            </select>
+            <div class="invalid-feedback">{{ add_errors.get('department', 'Choose a department.') }}</div>
         </div>
         <div class="col-md-2">
-            <button class="btn btn-primary w-100">Save</button>
+            <input type="number" name="salary" value="{{ add_data.get('salary', '') }}"
+                   class="form-control {% if add_errors.get('salary') %}is-invalid{% endif %}"
+                   placeholder="Salary" required min="0" max="{{ max_salary }}" step="1">
+            <div class="invalid-feedback">{{ add_errors.get('salary', 'Enter a whole number between 0 and ' ~ max_salary ~ '.') }}</div>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary w-100">Add</button>
         </div>
     </form>
 
-    <!-- Patient list -->
+    <!-- Search + filter -->
+    <form method="GET" action="{{ url_for('index') }}" class="row g-2 mb-3">
+        <div class="col-md-6">
+            <input type="text" name="q" value="{{ q }}" maxlength="100"
+                   class="form-control" placeholder="Search by name or email">
+        </div>
+        <div class="col-md-3">
+            <select name="dept" class="form-select">
+                <option value="">All departments</option>
+                {% for d in departments %}
+                <option value="{{ d }}" {% if d == dept %}selected{% endif %}>{{ d }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button class="btn btn-dark w-100">Search</button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </form>
+
+    <p class="text-muted small">{{ total }} employee(s) found</p>
+
+    <!-- Employee table -->
     <table class="table table-bordered align-middle">
         <thead class="table-light">
             <tr>
                 <th>#</th>
                 <th>Name</th>
-                <th>Age</th>
+                <th>Email</th>
                 <th>Department</th>
+                <th>Salary</th>
                 <th style="width: 160px;">Action</th>
             </tr>
         </thead>
         <tbody>
-            {% for p in patients %}
-            {% if edit_id == p['id'] %}
-            <!-- Edit mode -->
+            {% for e in employees %}
+            {% if edit_id == e['id'] %}
+            {% set ev = edit_data if edit_data else e %}
+            <!-- Edit mode (inputs are linked to the form below via the form attribute) -->
             <tr>
-                <form method="POST" action="{{ url_for('update', patient_id=p['id']) }}">
-                    <td>{{ p['id'] }}</td>
-                    <td><input type="text" name="name" value="{{ p['name'] }}" class="form-control" required></td>
-                    <td><input type="number" name="age" value="{{ p['age'] or '' }}" class="form-control" min="0"></td>
-                    <td><input type="text" name="department" value="{{ p['department'] or '' }}" class="form-control"></td>
-                    <td>
-                        <button class="btn btn-sm btn-success">Update</button>
-                        <a href="{{ url_for('index') }}" class="btn btn-sm btn-secondary">Cancel</a>
-                    </td>
-                </form>
+                <td>{{ e['id'] }}</td>
+                <td>
+                    <input form="editForm" type="text" name="name" value="{{ ev['name'] }}"
+                           class="form-control {% if edit_errors.get('name') %}is-invalid{% endif %}"
+                           required minlength="2" maxlength="50" pattern="[A-Za-z][A-Za-z .'\-]{1,49}"
+                           title="2-50 characters: letters, spaces, . ' - only">
+                </td>
+                <td>
+                    <input form="editForm" type="email" name="email" value="{{ ev['email'] }}"
+                           class="form-control {% if edit_errors.get('email') %}is-invalid{% endif %}"
+                           required maxlength="100">
+                </td>
+                <td>
+                    <select form="editForm" name="department"
+                            class="form-select {% if edit_errors.get('department') %}is-invalid{% endif %}" required>
+                        {% for d in departments %}
+                        <option value="{{ d }}" {% if ev['department'] == d %}selected{% endif %}>{{ d }}</option>
+                        {% endfor %}
+                    </select>
+                </td>
+                <td>
+                    <input form="editForm" type="number" name="salary"
+                           value="{{ ev['salary'] if ev['salary'] is not none else '' }}"
+                           class="form-control {% if edit_errors.get('salary') %}is-invalid{% endif %}"
+                           required min="0" max="{{ max_salary }}" step="1">
+                </td>
+                <td>
+                    <button form="editForm" class="btn btn-sm btn-success">Update</button>
+                    <a href="{{ url_for('index', q=q, dept=dept, page=page) }}" class="btn btn-sm btn-secondary">Cancel</a>
+                </td>
             </tr>
             {% else %}
             <!-- View mode -->
             <tr>
-                <td>{{ p['id'] }}</td>
-                <td>{{ p['name'] }}</td>
-                <td>{{ p['age'] or '' }}</td>
-                <td>{{ p['department'] or '' }}</td>
+                <td>{{ e['id'] }}</td>
+                <td>{{ e['name'] }}</td>
+                <td>{{ e['email'] }}</td>
+                <td>{{ e['department'] }}</td>
+                <td>{{ "{:,}".format(e['salary']) }}</td>
                 <td>
                     <div class="d-flex gap-2">
-                        <a href="{{ url_for('index', edit=p['id']) }}" class="btn btn-sm btn-outline-primary">Edit</a>
-                        <form method="POST" action="{{ url_for('delete', patient_id=p['id']) }}">
+                        <a href="{{ url_for('index', q=q, dept=dept, page=page, edit=e['id']) }}"
+                           class="btn btn-sm btn-outline-primary">Edit</a>
+                        <form method="POST" action="{{ url_for('delete', emp_id=e['id']) }}"
+                              onsubmit="return confirm('Delete this employee?');">
+                            <input type="hidden" name="q" value="{{ q }}">
+                            <input type="hidden" name="dept_filter" value="{{ dept }}">
+                            <input type="hidden" name="page" value="{{ page }}">
                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                         </form>
                     </div>
@@ -73,12 +182,42 @@
             {% endif %}
             {% else %}
             <tr>
-                <td colspan="5" class="text-center text-muted">No patients saved yet.</td>
+                <td colspan="6" class="text-center text-muted">No employees found.</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
 
+    <!-- Edit form (kept outside the table) -->
+    {% if edit_id %}
+    <form id="editForm" method="POST" action="{{ url_for('update', emp_id=edit_id) }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <input type="hidden" name="dept_filter" value="{{ dept }}">
+        <input type="hidden" name="page" value="{{ page }}">
+    </form>
+    {% endif %}
+
+    <!-- Pagination -->
+    {% if total_pages > 1 %}
+    <nav>
+        <ul class="pagination justify-content-center">
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('index', q=q, dept=dept, page=page-1) }}">Previous</a>
+            </li>
+            {% for p in range(1, total_pages + 1) %}
+            <li class="page-item {% if p == page %}active{% endif %}">
+                <a class="page-link" href="{{ url_for('index', q=q, dept=dept, page=p) }}">{{ p }}</a>
+            </li>
+            {% endfor %}
+            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('index', q=q, dept=dept, page=page+1) }}">Next</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
