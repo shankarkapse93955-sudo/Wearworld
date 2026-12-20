@@ -28,7 +28,14 @@ def init_db():
         os.remove(DB_PATH)
     conn = sqlite3.connect(DB_PATH)
     conn.execute(
-        "CREATE TABLE students (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)"
+        """
+        CREATE TABLE patients (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            age INTEGER,
+            department TEXT
+        )
+        """
     )
     conn.commit()
     conn.close()
@@ -36,35 +43,45 @@ def init_db():
 
 @app.route("/")
 def index():
-    students = get_db().execute("SELECT * FROM students ORDER BY id DESC").fetchall()
+    patients = get_db().execute("SELECT * FROM patients ORDER BY id DESC").fetchall()
     edit_id = request.args.get("edit", type=int)  # which row is being edited
-    return render_template("index.html", students=students, edit_id=edit_id)
+    return render_template("index.html", patients=patients, edit_id=edit_id)
 
 
 @app.route("/add", methods=["POST"])
 def add():
     name = request.form.get("name", "").strip()
+    age = request.form.get("age", type=int)
+    department = request.form.get("department", "").strip()
     if name:
         db = get_db()
-        db.execute("INSERT INTO students (name) VALUES (?)", (name,))
+        db.execute(
+            "INSERT INTO patients (name, age, department) VALUES (?, ?, ?)",
+            (name, age, department),
+        )
         db.commit()
     return redirect(url_for("index"))
 
 
-@app.route("/update/<int:student_id>", methods=["POST"])
-def update(student_id):
+@app.route("/update/<int:patient_id>", methods=["POST"])
+def update(patient_id):
     name = request.form.get("name", "").strip()
+    age = request.form.get("age", type=int)
+    department = request.form.get("department", "").strip()
     if name:
         db = get_db()
-        db.execute("UPDATE students SET name = ? WHERE id = ?", (name, student_id))
+        db.execute(
+            "UPDATE patients SET name = ?, age = ?, department = ? WHERE id = ?",
+            (name, age, department, patient_id),
+        )
         db.commit()
     return redirect(url_for("index"))
 
 
-@app.route("/delete/<int:student_id>", methods=["POST"])
-def delete(student_id):
+@app.route("/delete/<int:patient_id>", methods=["POST"])
+def delete(patient_id):
     db = get_db()
-    db.execute("DELETE FROM students WHERE id = ?", (student_id,))
+    db.execute("DELETE FROM patients WHERE id = ?", (patient_id,))
     db.commit()
     return redirect(url_for("index"))
 
