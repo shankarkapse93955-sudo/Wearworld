@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard</title>
+    <title>Hotel Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 <body>
 
-<!-- Navigation -->
+<!-- Navbar -->
 <nav class="navbar navbar-expand navbar-dark bg-dark">
-    <div class="container" style="max-width: 900px;">
-        <span class="navbar-brand">Employee System</span>
+    <div class="container">
+        <span class="navbar-brand">Hotel System</span>
         <ul class="navbar-nav">
             <li class="nav-item">
                 <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}"
-                   href="{{ url_for('index') }}">Employees</a>
+                   href="{{ url_for('index') }}">Bookings</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}"
@@ -25,7 +25,7 @@
     </div>
 </nav>
 
-<div class="container py-4" style="max-width: 900px;">
+<div class="container py-4">
 
     <h3 class="mb-4">Dashboard</h3>
 
@@ -34,7 +34,7 @@
         <div class="col-6 col-md-3">
             <div class="card text-center">
                 <div class="card-body">
-                    <div class="text-muted small">Employees</div>
+                    <div class="text-muted small">Total bookings</div>
                     <div class="fs-3 fw-bold">{{ summary.total }}</div>
                 </div>
             </div>
@@ -42,24 +42,24 @@
         <div class="col-6 col-md-3">
             <div class="card text-center">
                 <div class="card-body">
-                    <div class="text-muted small">Departments</div>
-                    <div class="fs-3 fw-bold">{{ summary.depts }}</div>
+                    <div class="text-muted small">Total revenue (Rs.)</div>
+                    <div class="fs-3 fw-bold">{{ "{:,}".format(summary.revenue) }}</div>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="card text-center">
                 <div class="card-body">
-                    <div class="text-muted small">Average salary</div>
-                    <div class="fs-3 fw-bold">{{ "{:,}".format(summary.avg_salary) }}</div>
+                    <div class="text-muted small">Average stay (days)</div>
+                    <div class="fs-3 fw-bold">{{ summary.avg_days }}</div>
                 </div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="card text-center">
                 <div class="card-body">
-                    <div class="text-muted small">Total payroll</div>
-                    <div class="fs-3 fw-bold">{{ "{:,}".format(summary.payroll) }}</div>
+                    <div class="text-muted small">Average booking (Rs.)</div>
+                    <div class="fs-3 fw-bold">{{ "{:,}".format(summary.avg_cost) }}</div>
                 </div>
             </div>
         </div>
@@ -69,64 +69,67 @@
     <div class="row g-4">
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header bg-white fw-bold">Employees by department</div>
-                <div class="card-body"><canvas id="deptChart"></canvas></div>
+                <div class="card-header bg-white fw-bold">Bookings by room type</div>
+                <div class="card-body"><canvas id="roomChart"></canvas></div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header bg-white fw-bold">Department share</div>
-                <div class="card-body"><canvas id="shareChart"></canvas></div>
+                <div class="card-header bg-white fw-bold">Revenue share by room type</div>
+                <div class="card-body"><canvas id="revenueChart"></canvas></div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header bg-white fw-bold">Average salary by department</div>
-                <div class="card-body"><canvas id="salaryChart"></canvas></div>
+                <div class="card-header bg-white fw-bold">Bookings per month (check-in)</div>
+                <div class="card-body"><canvas id="monthChart"></canvas></div>
             </div>
         </div>
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header bg-white fw-bold">Salary ranges</div>
-                <div class="card-body"><canvas id="rangeChart"></canvas></div>
+                <div class="card-header bg-white fw-bold">Length of stay</div>
+                <div class="card-body"><canvas id="stayChart"></canvas></div>
             </div>
         </div>
     </div>
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
-    const deptLabels  = {{ dept_labels|tojson }};
-    const deptCounts  = {{ dept_counts|tojson }};
-    const deptAvgSal  = {{ dept_avg_salary|tojson }};
-    const rangeLabels = {{ range_labels|tojson }};
-    const rangeCounts = {{ range_counts|tojson }};
+    const roomLabels   = {{ room_labels|tojson }};
+    const roomCounts   = {{ room_counts|tojson }};
+    const roomRevenue  = {{ room_revenue|tojson }};
+    const monthLabels  = {{ month_labels|tojson }};
+    const monthCounts  = {{ month_counts|tojson }};
+    const stayLabels   = {{ stay_labels|tojson }};
+    const stayCounts   = {{ stay_counts|tojson }};
 
-    const colors = ["#0d6efd", "#198754", "#ffc107", "#dc3545", "#6f42c1", "#20c997", "#fd7e14"];
+    const colors = ["#0d6efd", "#198754", "#ffc107", "#dc3545", "#6f42c1"];
 
-    new Chart(document.getElementById("deptChart"), {
+    new Chart(document.getElementById("roomChart"), {
         type: "bar",
-        data: { labels: deptLabels, datasets: [{ label: "Employees", data: deptCounts, backgroundColor: colors }] },
+        data: { labels: roomLabels, datasets: [{ label: "Bookings", data: roomCounts, backgroundColor: colors }] },
         options: { plugins: { legend: { display: false } },
                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
     });
 
-    new Chart(document.getElementById("shareChart"), {
+    new Chart(document.getElementById("revenueChart"), {
         type: "doughnut",
-        data: { labels: deptLabels, datasets: [{ data: deptCounts, backgroundColor: colors }] }
+        data: { labels: roomLabels, datasets: [{ data: roomRevenue, backgroundColor: colors }] }
     });
 
-    new Chart(document.getElementById("salaryChart"), {
-        type: "bar",
-        data: { labels: deptLabels, datasets: [{ label: "Average salary", data: deptAvgSal, backgroundColor: "#198754" }] },
-        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    new Chart(document.getElementById("monthChart"), {
+        type: "line",
+        data: { labels: monthLabels,
+                datasets: [{ label: "Bookings", data: monthCounts, borderColor: "#0d6efd", tension: 0.3 }] },
+        options: { plugins: { legend: { display: false } },
+                   scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
     });
 
-    new Chart(document.getElementById("rangeChart"), {
+    new Chart(document.getElementById("stayChart"), {
         type: "bar",
-        data: { labels: rangeLabels, datasets: [{ label: "Employees", data: rangeCounts, backgroundColor: "#6f42c1" }] },
+        data: { labels: stayLabels, datasets: [{ label: "Bookings", data: stayCounts, backgroundColor: "#6f42c1" }] },
         options: { plugins: { legend: { display: false } },
                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
     });
