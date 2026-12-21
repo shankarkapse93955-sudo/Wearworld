@@ -1,261 +1,97 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hotel Management</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff registration | Hotel Management</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #eef3f2; }
+    header { background: #12403c; color: #fff; border-bottom: 6px solid #c9a24b; }
+    .panel { background: #fff; border-top: 4px solid #12403c; }
+    .btn-hotel { background: #12403c; color: #fff; }
+    .btn-hotel:hover, .btn-hotel:focus-visible { background: #0b2c29; color: #fff; }
+  </style>
 </head>
 <body>
-
-<!-- Navbar -->
-<nav class="navbar navbar-expand navbar-dark bg-dark">
+  <header class="py-4 mb-4">
     <div class="container">
-        <span class="navbar-brand">Hotel System</span>
-        <ul class="navbar-nav">
-            <li class="nav-item">
-                <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}"
-                   href="{{ url_for('index') }}">Bookings</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}"
-                   href="{{ url_for('dashboard') }}">Dashboard</a>
-            </li>
-        </ul>
+      <h1 class="h3 mb-1">Hotel Management</h1>
+      <p class="mb-0">Register a new staff member</p>
     </div>
-</nav>
+  </header>
 
-<div class="container py-4">
+  <main class="container pb-5">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+    {% endfor %}
 
-    <h3 class="mb-3">Bookings</h3>
-
-    <!-- Flash messages -->
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
-        {% endfor %}
-    {% endwith %}
-
-    <!-- Errors from a failed edit -->
-    {% if edit_errors %}
-    <div class="alert alert-danger">
-        <strong>Could not update booking:</strong>
-        <ul class="mb-0">
-            {% for msg in edit_errors.values() %}<li>{{ msg }}</li>{% endfor %}
-        </ul>
-    </div>
-    {% endif %}
-
-    <!-- Room rates -->
-    <p class="text-muted small">
-        Rates per night:
-        {% for r, price in rates.items() %}
-            <span class="badge text-bg-secondary">{{ r }}: Rs. {{ "{:,}".format(price) }}</span>
-        {% endfor %}
-        &nbsp;Total cost = rate x number of days (calculated automatically).
-    </p>
-
-    <!-- Add booking -->
-    <form method="POST" action="{{ url_for('add') }}" class="row g-2 mb-4">
-        <div class="col-md-4">
-            <input type="text" name="guest_name" value="{{ add_data.get('guest_name', '') }}"
-                   class="form-control {% if add_errors.get('guest_name') %}is-invalid{% endif %}"
-                   placeholder="Guest name" required minlength="2" maxlength="50"
-                   pattern="[A-Za-z][A-Za-z .'\-]{1,49}"
-                   title="2-50 characters: letters, spaces, . ' - only">
-            <div class="invalid-feedback">{{ add_errors.get('guest_name', 'Enter a valid name.') }}</div>
-        </div>
-        <div class="col-md-4">
-            <input type="tel" name="phone" value="{{ add_data.get('phone', '') }}"
-                   class="form-control {% if add_errors.get('phone') %}is-invalid{% endif %}"
-                   placeholder="Phone (10 digits)" required pattern="[6-9][0-9]{9}" maxlength="10"
-                   title="10-digit mobile number starting with 6, 7, 8 or 9">
-            <div class="invalid-feedback">{{ add_errors.get('phone', 'Enter a valid 10-digit mobile number.') }}</div>
-        </div>
-        <div class="col-md-4">
-            <input type="email" name="email" value="{{ add_data.get('email', '') }}"
-                   class="form-control {% if add_errors.get('email') %}is-invalid{% endif %}"
-                   placeholder="Email" required maxlength="100">
-            <div class="invalid-feedback">{{ add_errors.get('email', 'Enter a valid email address.') }}</div>
-        </div>
-        <div class="col-md-3">
-            <select name="room_type"
-                    class="form-select {% if add_errors.get('room_type') %}is-invalid{% endif %}" required>
-                <option value="">Room type</option>
-                {% for r in rates %}
-                <option value="{{ r }}" {% if add_data.get('room_type') == r %}selected{% endif %}>{{ r }}</option>
-                {% endfor %}
+    <div class="row g-4">
+      <section class="col-lg-5">
+        <form method="post" class="panel p-4 shadow-sm">
+          <div class="mb-3">
+            <label for="full_name" class="form-label">Full name</label>
+            <input type="text" class="form-control" id="full_name" name="full_name"
+                   value="{{ form.full_name }}" minlength="3" required>
+          </div>
+          <div class="mb-3">
+            <label for="email" class="form-label">Email</label>
+            <input type="email" class="form-control" id="email" name="email"
+                   value="{{ form.email }}" required>
+          </div>
+          <div class="mb-3">
+            <label for="phone" class="form-label">Phone (10 digits)</label>
+            <input type="tel" class="form-control" id="phone" name="phone"
+                   value="{{ form.phone }}" pattern="[0-9]{10}" required>
+          </div>
+          <div class="mb-3">
+            <label for="role" class="form-label">Role</label>
+            <select class="form-select" id="role" name="role" required>
+              <option value="">Choose a role</option>
+              {% for role in roles %}
+                <option value="{{ role }}" {% if form.role == role %}selected{% endif %}>{{ role }}</option>
+              {% endfor %}
             </select>
-            <div class="invalid-feedback">{{ add_errors.get('room_type', 'Choose a room type.') }}</div>
-        </div>
-        <div class="col-md-3">
-            <input type="date" name="check_in" value="{{ add_data.get('check_in', '') }}"
-                   class="form-control {% if add_errors.get('check_in') %}is-invalid{% endif %}"
-                   required min="{{ today }}">
-            <div class="invalid-feedback">{{ add_errors.get('check_in', 'Choose a valid check-in date.') }}</div>
-        </div>
-        <div class="col-md-3">
-            <input type="number" name="days" value="{{ add_data.get('days', '') }}"
-                   class="form-control {% if add_errors.get('days') %}is-invalid{% endif %}"
-                   placeholder="Number of days" required min="1" max="{{ max_days }}" step="1">
-            <div class="invalid-feedback">{{ add_errors.get('days', 'Enter days between 1 and ' ~ max_days ~ '.') }}</div>
-        </div>
-        <div class="col-md-3">
-            <button class="btn btn-primary w-100">Add booking</button>
-        </div>
-    </form>
+          </div>
+          <div class="mb-3">
+            <label for="password" class="form-label">Password (8 or more characters)</label>
+            <input type="password" class="form-control" id="password" name="password"
+                   minlength="8" required>
+          </div>
+          <div class="mb-4">
+            <label for="confirm_password" class="form-label">Confirm password</label>
+            <input type="password" class="form-control" id="confirm_password"
+                   name="confirm_password" minlength="8" required>
+          </div>
+          <button type="submit" class="btn btn-hotel w-100">Register staff member</button>
+        </form>
+      </section>
 
-    <!-- Search + filter -->
-    <form method="GET" action="{{ url_for('index') }}" class="row g-2 mb-3">
-        <div class="col-md-6">
-            <input type="text" name="q" value="{{ q }}" maxlength="100"
-                   class="form-control" placeholder="Search by name, phone or email">
-        </div>
-        <div class="col-md-3">
-            <select name="room" class="form-select">
-                <option value="">All room types</option>
-                {% for r in rates %}
-                <option value="{{ r }}" {% if r == room %}selected{% endif %}>{{ r }}</option>
+      <section class="col-lg-7">
+        <div class="panel p-4 shadow-sm">
+          <h2 class="h5 mb-3">Registered staff ({{ users|length }})</h2>
+          <div class="table-responsive">
+            <table class="table align-middle mb-0">
+              <thead>
+                <tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr>
+              </thead>
+              <tbody>
+                {% for user in users %}
+                  <tr>
+                    <td>{{ user.full_name }}</td>
+                    <td>{{ user.email }}</td>
+                    <td>{{ user.phone }}</td>
+                    <td>{{ user.role }}</td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="4" class="text-muted">No staff yet. Use the form to add the first one.</td></tr>
                 {% endfor %}
-            </select>
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div class="col-md-3 d-flex gap-2">
-            <button class="btn btn-dark w-100">Search</button>
-            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">Reset</a>
-        </div>
-    </form>
-
-    <p class="text-muted small">{{ total }} booking(s) found</p>
-
-    <!-- Bookings table -->
-    <div class="table-responsive">
-    <table class="table table-bordered align-middle">
-        <thead class="table-light">
-            <tr>
-                <th>#</th>
-                <th>Guest</th>
-                <th>Phone</th>
-                <th>Email</th>
-                <th>Room</th>
-                <th>Check-in</th>
-                <th>Days</th>
-                <th>Check-out</th>
-                <th>Total (Rs.)</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for b in bookings %}
-            {% if edit_id == b['id'] %}
-            {% set ev = edit_data if edit_data else b %}
-            <!-- Edit mode (inputs are linked to the form below via the form attribute) -->
-            <tr>
-                <td>{{ b['id'] }}</td>
-                <td>
-                    <input form="editForm" type="text" name="guest_name" value="{{ ev['guest_name'] }}"
-                           class="form-control {% if edit_errors.get('guest_name') %}is-invalid{% endif %}"
-                           required minlength="2" maxlength="50" pattern="[A-Za-z][A-Za-z .'\-]{1,49}">
-                </td>
-                <td>
-                    <input form="editForm" type="tel" name="phone" value="{{ ev['phone'] }}"
-                           class="form-control {% if edit_errors.get('phone') %}is-invalid{% endif %}"
-                           required pattern="[6-9][0-9]{9}" maxlength="10">
-                </td>
-                <td>
-                    <input form="editForm" type="email" name="email" value="{{ ev['email'] }}"
-                           class="form-control {% if edit_errors.get('email') %}is-invalid{% endif %}"
-                           required maxlength="100">
-                </td>
-                <td>
-                    <select form="editForm" name="room_type"
-                            class="form-select {% if edit_errors.get('room_type') %}is-invalid{% endif %}" required>
-                        {% for r in rates %}
-                        <option value="{{ r }}" {% if ev['room_type'] == r %}selected{% endif %}>{{ r }}</option>
-                        {% endfor %}
-                    </select>
-                </td>
-                <td>
-                    <input form="editForm" type="date" name="check_in" value="{{ ev['check_in'] }}"
-                           class="form-control {% if edit_errors.get('check_in') %}is-invalid{% endif %}" required>
-                </td>
-                <td>
-                    <input form="editForm" type="number" name="days" value="{{ ev['days'] }}"
-                           class="form-control {% if edit_errors.get('days') %}is-invalid{% endif %}"
-                           required min="1" max="{{ max_days }}" step="1">
-                </td>
-                <td class="text-muted">auto</td>
-                <td class="text-muted">auto</td>
-                <td>
-                    <div class="d-flex gap-2">
-                        <button form="editForm" class="btn btn-sm btn-success">Update</button>
-                        <a href="{{ url_for('index', q=q, room=room, page=page) }}"
-                           class="btn btn-sm btn-secondary">Cancel</a>
-                    </div>
-                </td>
-            </tr>
-            {% else %}
-            <!-- View mode -->
-            <tr>
-                <td>{{ b['id'] }}</td>
-                <td>{{ b['guest_name'] }}</td>
-                <td>{{ b['phone'] }}</td>
-                <td>{{ b['email'] }}</td>
-                <td>{{ b['room_type'] }}</td>
-                <td>{{ b['check_in'] }}</td>
-                <td>{{ b['days'] }}</td>
-                <td>{{ b['check_out'] }}</td>
-                <td class="fw-bold">{{ "{:,}".format(b['total_cost']) }}</td>
-                <td>
-                    <div class="d-flex gap-2">
-                        <a href="{{ url_for('index', q=q, room=room, page=page, edit=b['id']) }}"
-                           class="btn btn-sm btn-outline-primary">Edit</a>
-                        <form method="POST" action="{{ url_for('delete', booking_id=b['id']) }}">
-                            <input type="hidden" name="q" value="{{ q }}">
-                            <input type="hidden" name="room_filter" value="{{ room }}">
-                            <input type="hidden" name="page" value="{{ page }}">
-                            <button class="btn btn-sm btn-outline-danger">Delete</button>
-                        </form>
-                    </div>
-                </td>
-            </tr>
-            {% endif %}
-            {% else %}
-            <tr>
-                <td colspan="10" class="text-center text-muted">No bookings found.</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+      </section>
     </div>
-
-    <!-- Edit form (kept outside the table) -->
-    {% if edit_id %}
-    <form id="editForm" method="POST" action="{{ url_for('update', booking_id=edit_id) }}">
-        <input type="hidden" name="q" value="{{ q }}">
-        <input type="hidden" name="room_filter" value="{{ room }}">
-        <input type="hidden" name="page" value="{{ page }}">
-    </form>
-    {% endif %}
-
-    <!-- Pagination -->
-    {% if total_pages > 1 %}
-    <nav>
-        <ul class="pagination justify-content-center">
-            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
-                <a class="page-link" href="{{ url_for('index', q=q, room=room, page=page-1) }}">Previous</a>
-            </li>
-            {% for p in range(1, total_pages + 1) %}
-            <li class="page-item {% if p == page %}active{% endif %}">
-                <a class="page-link" href="{{ url_for('index', q=q, room=room, page=p) }}">{{ p }}</a>
-            </li>
-            {% endfor %}
-            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
-                <a class="page-link" href="{{ url_for('index', q=q, room=room, page=page+1) }}">Next</a>
-            </li>
-        </ul>
-    </nav>
-    {% endif %}
-
-</div>
+  </main>
 </body>
 </html>
