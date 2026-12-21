@@ -1,0 +1,39 @@
+{% extends "index.html" %}
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-5"><div class="card p-3"><h4>Price list</h4>
+  {% for p in prices %}
+  <form method="post" class="input-group mb-2">{{ csrf() }}<input type="hidden" name="id" value="{{ p.id }}">
+    <span class="input-group-text">{{ p.item }}</span>
+    <input class="form-control" type="number" min="0" step="0.01" name="price" value="{{ p.price }}" required>
+    <button class="btn btn-outline-primary" name="action" value="update_price">Save</button>
+    <button class="btn btn-outline-danger" name="action" value="delete_price">×</button></form>
+  {% endfor %}
+  <form method="post" class="input-group">{{ csrf() }}
+    <input class="form-control" name="item" placeholder="New item" required>
+    <input class="form-control" type="number" min="0" step="0.01" name="price" placeholder="Price" required>
+    <button class="btn btn-success" name="action" value="add_price">Add</button></form>
+</div></div>
+<div class="col-lg-7"><div class="card p-3"><h4>Event costs</h4>
+  <form class="mb-3"><select class="form-select" name="event" onchange="this.form.submit()"><option value="">Select event</option>
+    {% for x in ev %}<option value="{{ x.id }}" {{ 'selected' if e and e.id==x.id }}>{{ x.title }} - {{ x.guest }}</option>{% endfor %}</select></form>
+  {% if e %}
+  <p>Budget <b>{{ e.budget|money }}</b> | Total <b>{{ e.total|money }}</b> | {{ e.status }}</p>
+  {% for c in costs %}
+  <form method="post" class="input-group mb-2">{{ csrf() }}<input type="hidden" name="event" value="{{ e.id }}"><input type="hidden" name="id" value="{{ c.id }}">
+    <span class="input-group-text">{{ c.item }}</span>
+    <input class="form-control" type="number" min="1" name="qty" value="{{ c.qty }}" required>
+    <input class="form-control" type="number" min="0" step="0.01" name="price" value="{{ c.price }}" required>
+    <button class="btn btn-outline-primary" name="action" value="update_cost">Save</button>
+    <button class="btn btn-outline-danger" name="action" value="delete_cost">×</button></form>
+  {% endfor %}
+  <form method="post" class="input-group mb-3">{{ csrf() }}<input type="hidden" name="event" value="{{ e.id }}">
+    <select class="form-select" name="price_id">{% for p in prices %}<option value="{{ p.id }}">{{ p.item }}</option>{% endfor %}</select>
+    <input class="form-control" type="number" min="1" name="qty" value="1" required>
+    <button class="btn btn-success" name="action" value="add_cost">Add cost</button></form>
+  <form method="post">{{ csrf() }}<input type="hidden" name="event" value="{{ e.id }}">
+    <button class="btn btn-primary" name="action" value="send_quote">Send final cost for approval</button></form>
+  {% endif %}
+</div></div>
+</div>
+{% endblock %}

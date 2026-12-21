@@ -1,0 +1,16 @@
+{% extends "index.html" %}
+{% block content %}
+<div class="card p-4 col-md-7 mx-auto"><h3>Query Assistant</h3>
+<form method="post">{{ csrf() }}
+  <select class="form-select mb-2" name="ask">
+    {% for v,t in [('count','How many events?'),('upcoming','Upcoming events'),('status','Event status'),('cost','Cost breakdown'),('budget','Budget vs cost'),('prices','Price list')] %}
+    <option value="{{ v }}" {{ 'selected' if request.form.ask==v }}>{{ t }}</option>{% endfor %}
+  </select>
+  <select class="form-select mb-3" name="event"><option value="">Select event (if needed)</option>
+    {% for e in ev %}<option value="{{ e.id }}" {{ 'selected' if request.form.event==e.id|string }}>{{ e.title }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary">Get answer</button>
+</form>
+<ul class="list-group mt-3">{% for a in answer %}<li class="list-group-item">{{ a }}</li>{% endfor %}</ul>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "index.html" %}
+{% block content %}
+<form method="post" class="card p-4 col-md-6 mx-auto">{{ csrf() }}
+  <h3>Register</h3>
+  <select class="form-select mb-2" name="role"><option value="guest">Guest</option><option value="manager">Manager</option></select>
+  <input class="form-control mb-2" name="name" placeholder="Full name" required>
+  <input class="form-control mb-2" name="username" placeholder="Username" required>
+  <input class="form-control mb-2" type="password" name="password" placeholder="Password" minlength="8" required>
+  <input class="form-control mb-2" type="email" name="email" placeholder="Email">
+  <input class="form-control mb-2" name="phone" placeholder="Phone">
+  <input class="form-control mb-3" name="code" placeholder="Manager code (managers only)">
+  <button class="btn btn-primary">Create account</button>
+</form>
+{% endblock %}
